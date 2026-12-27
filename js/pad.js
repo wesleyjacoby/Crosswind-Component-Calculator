@@ -42,7 +42,15 @@ function next() {
 	const all = inputs();
 	const after = all[all.indexOf(target) + 1];
 	if (after) after.focus();
-	else close();
+	else finish();
+}
+
+// The last field is filled in: put the pad away and show the answers. "Done" only puts it away.
+function finish() {
+	close();
+	requestAnimationFrame(() => document.querySelector('#screen .result:not(.empty)')?.scrollIntoView({
+		behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+	}));
 }
 
 export function close() {

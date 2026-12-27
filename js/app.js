@@ -79,8 +79,10 @@ function renderCalculator(calc, root) {
 			else v[field.k] = value;
 		}
 		const result = bad || missing ? null : calc.run(v);
-		peek.replaceChildren(...(result?.rows || []).slice(0, 2).map((r) => h('span', { className: r.tone || '' },
-			h('small', { textContent: r.label }), h('b', { textContent: r.unit ? `${r.value} ${r.unit}` : r.value }))));
+		const main = (result?.rows || []).slice(0, 2).map((r) => h('span', { className: r.tone || '' },
+			h('small', { textContent: r.label }), h('b', { textContent: r.unit ? `${r.value} ${r.unit}` : r.value })));
+		// The bar covers the heading, so it names the screen itself. With no answer it stays empty, and hidden.
+		peek.replaceChildren(...(main.length ? [h('strong', { textContent: calc.title }), ...main] : []));
 		out.replaceChildren();
 		out.classList.toggle('empty', !result);
 		if (!result) {
