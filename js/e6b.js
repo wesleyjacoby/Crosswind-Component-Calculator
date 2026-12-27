@@ -101,9 +101,14 @@ export const cloudBaseAgl = (temp, dewpoint) => (temp - dewpoint) * 400;
 
 /* ---------- Time, climb, descent, navigation ---------- */
 
-// "90" = 90 minutes, "1:30" = 1 h 30, "0:07:30" = 7 min 30 s. Returns hours.
+// Up to two digits are minutes: "45". Three or more are hours and minutes: "130" = "1:30".
+// "0:07:30" = 7 min 30 s. Returns hours.
 export function parseTime(text) {
 	const t = String(text).trim();
+	if (/^\d{3,}$/.test(t)) {
+		const hm = t.match(/^(\d+)([0-5]\d)$/);
+		return hm ? Number(hm[1]) + Number(hm[2]) / 60 : null;
+	}
 	if (/^\d+(\.\d+)?$/.test(t)) return Number(t) / 60;
 	const m = t.match(/^(\d+):([0-5]?\d)(?::([0-5]?\d))?$/);
 	return m ? Number(m[1]) + Number(m[2]) / 60 + Number(m[3] || 0) / 3600 : null;
@@ -114,6 +119,38 @@ export function formatTime(hours) {
 	const s = Math.round(hours * 3600);
 	const pad = (n) => String(n).padStart(2, '0');
 	return `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+
+// As parseTime, for logbook totals: digits after a dot are minutes, so "17456.43" = 17456 h 43.
+export function parseLogTime(text) {
+	const t = String(text).trim();
+	if (!/[.,]/.test(t)) return parseTime(t);
+	const m = t.match(/^(\d*)[.,]([0-5]\d)$/);
+	return m ? Number(m[1]) + Number(m[2]) / 60 : null;
+}
+
+// Adds and subtracts times. Each entry is hours with a sign of 1 or -1.
+export const addTimes = (entries) => entries.reduce((total, e) => total + e.sign * e.hours, 0);
+
+// h:mm, with seconds only when there are some, and a minus sign when below zero.
+export function formatDuration(hours) {
+	const text = formatTime(Math.abs(hours)).replace(/:00$/, '');
+	return hours < 0 && text !== '0:00' ? `−${text}` : text;
+}
+
+/* ---------- Jet rules of thumb ---------- */
+
+export const satRule = (tat, mach) => tat - 100 * (mach - 0.5);
+export const levelOffLead = (rate) => (2 * rate) / 10; // ft, from ft/min
+export const rollOutLead = (bank) => bank / 3; // degrees
+export const radarHeight = (tilt, nm) => tilt * nm * 100; // ft above (or below) the aircraft
+export const driftRule = (crosswind, mach) => crosswind / (10 * mach); // degrees
+export const driftAngle = (crosswind, tas) => Math.abs(crosswind) > tas ? null : Math.asin(crosswind / tas) * DEG;
+
+// Minutes outbound for a base turn: 36 over the angle between the outbound track and the reciprocal of final.
+export function outboundMinutes(finalCourse, outbound) {
+	const angle = Math.abs(norm180(outbound - (finalCourse + 180)));
+	return angle < 0.5 ? null : { angle, minutes: 36 / angle };
 }
 
 // Track error from distance off track. toGo is optional.

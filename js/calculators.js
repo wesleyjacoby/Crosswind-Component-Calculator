@@ -11,7 +11,7 @@ const num = (k, label, unit, extra) => ({ k, label, unit, ...extra });
 const dir = (k, label, extra) => num(k, label, '°', { max: 360, min: 0, ...extra });
 const speed = (k, label, extra) => num(k, label, 'kt', { min: 0, ...extra });
 const temp = (k, label, extra) => num(k, label, '°C', { signed: true, ...extra });
-const time = (k, label, extra) => ({ k, label, unit: 'min or h:mm', type: 'time', ...extra });
+const time = (k, label, extra) => ({ k, label, unit: 'h:mm or min', type: 'time', ...extra });
 const pick = (k, label, options, extra) => ({ k, label, type: 'pick', options, def: options[0], ...extra });
 
 const windDir = dir('windDir', 'Wind from');
@@ -29,6 +29,8 @@ const oatOf = (v, mach) => v.tempKind === 'Indicated' ? E.staticTemp(v.oat, mach
 const CANNOT = 'The wind is too strong to hold this track at this airspeed.';
 
 export const calculators = [
+	{ id: 'times', group: 'Calculator', title: 'Flight Calculator', blurb: 'Add and subtract flight times', custom: 'times' },
+
 	{
 		id: 'runway', group: 'Wind', title: 'Runway wind', blurb: 'Crosswind and headwind',
 		fields: [
@@ -319,6 +321,77 @@ export const calculators = [
 		run(v) {
 			const r = E.criticalPoint({ distance: v.total, gsOn: v.gsOn, gsBack: v.gsBack });
 			return { rows: [{ label: 'Distance from departure', value: n0(r.distance), unit: 'NM' }, { label: 'Time from departure', value: E.formatTime(r.time) }] };
+		},
+	},
+
+	{
+		id: 'sat', group: 'Jet rules of thumb', title: 'Static air temperature', blurb: 'From TAT and Mach',
+		fields: [temp('tat', 'Total air temperature', { min: -80, max: 60 }), num('machNo', 'Mach number', 'M', { min: 0.01, max: 1 })],
+		note: 'The rule is SAT = TAT − 100 × (Mach − 0.50). It is meant for use above FL290.',
+		run: (v) => ({ rows: [
+			{ label: 'Static temperature, by the rule', value: n0(E.satRule(v.tat, v.machNo)), unit: '°C' },
+			{ label: 'Calculated', value: n0(E.staticTemp(v.tat, v.machNo)), unit: '°C' },
+		] }),
+	},
+	{
+		id: 'level-off', group: 'Jet rules of thumb', title: 'Level off', blurb: 'How early to start',
+		fields: [num('vs', 'Rate of climb or descent', 'ft/min', { min: 0, max: 10000 })],
+		note: 'For rates above 1,000 ft/min: 2 × rate ÷ 10. Your operator’s procedure comes first.',
+		run: (v) => ({ rows: [{ label: 'Start the level off this far before', value: n0(E.levelOffLead(v.vs)), unit: 'ft' }] }),
+	},
+	{
+		id: 'roll-out', group: 'Jet rules of thumb', title: 'Roll out of a turn', blurb: 'Lead from bank angle',
+		fields: [
+			num('bank', 'Bank angle', '°', { min: 1, max: 60 }),
+			dir('newHdg', 'New heading', { optional: true }),
+			pick('turnDir', 'Turning', ['Right', 'Left']),
+		],
+		note: 'The rule is bank ÷ 3.',
+		run(v) {
+			const lead = E.rollOutLead(v.bank);
+			const rows = [{ label: 'Start rolling out this early', value: `${n0(lead)}°` }];
+			if (v.newHdg !== undefined) rows.unshift({ label: 'Start rolling out on heading', value: deg(v.newHdg + (v.turnDir === 'Left' ? 1 : -1) * Math.round(lead)) });
+			return { rows };
+		},
+	},
+	{
+		id: 'cloud-tops', group: 'Jet rules of thumb', title: 'Cloud tops', blurb: 'From weather radar tilt',
+		fields: [num('tilt', 'Radar tilt to the top', '°', { signed: true, min: -15, max: 15 }), num('wxDist', 'Distance to the cloud', 'NM', { min: 1, max: 320 })],
+		note: 'Rough only: tilt × distance. It ignores beam width and the curve of the earth, so do not rely on it to clear weather.',
+		run(v) {
+			const h = E.radarHeight(v.tilt, v.wxDist);
+			return { rows: [
+				{ label: h < 0 ? 'Top below you' : 'Top above you', value: n0(Math.abs(h)), unit: 'ft' },
+				{ label: 'In flight levels', value: n0(Math.abs(h) / 100) },
+			] };
+		},
+	},
+	{
+		id: 'drift', group: 'Jet rules of thumb', title: 'Drift in the cruise', blurb: 'From crosswind and Mach',
+		fields: [
+			speed('xwind', 'Crosswind', { max: 300 }),
+			num('machNo', 'Mach number', 'M', { min: 0.1, max: 1 }),
+			temp('sat', 'Outside air temperature', { optional: true, min: -80, max: 60 }),
+		],
+		note: 'The rule is crosswind ÷ (10 × Mach). Add the temperature to compare it with the calculated drift.',
+		run(v) {
+			const rows = [{ label: 'Drift, by the rule', value: `${n0(E.driftRule(v.xwind, v.machNo))}°` }];
+			const exact = v.sat === undefined ? null : E.driftAngle(v.xwind, E.tasFromMach(v.machNo, v.sat));
+			if (exact !== null) rows.push({ label: 'Calculated', value: `${n0(exact)}°` });
+			return { rows };
+		},
+	},
+	{
+		id: 'outbound', group: 'Jet rules of thumb', title: 'Outbound timing', blurb: 'For a base turn with no time published',
+		fields: [dir('finalCrs', 'Final approach course'), dir('outTrack', 'Outbound track')],
+		note: 'The rule is 36 ÷ the angle between the two tracks. Published timing comes first.',
+		run(v) {
+			const r = E.outboundMinutes(v.finalCrs, v.outTrack);
+			if (!r) return { error: 'The outbound track must differ from the reciprocal of the final course.' };
+			return { rows: [
+				{ label: 'Time outbound', value: n1(r.minutes), unit: 'min' },
+				{ label: 'Angle between the tracks', value: `${n0(r.angle)}°` },
+			] };
 		},
 	},
 

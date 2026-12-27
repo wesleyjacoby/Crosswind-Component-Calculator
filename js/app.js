@@ -17,6 +17,17 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(values)); } 
 
 let stopTicking = () => {};
 
+// On leaving a time field, show how it was read: 0802 becomes 8:02.
+function tidyTime(input, store, parse = E.parseTime) {
+	input.addEventListener('blur', () => {
+		const hours = input.value.trim() ? parse(input.value) : null;
+		if (hours === null) return;
+		input.value = E.formatDuration(hours);
+		store(input.value);
+		save();
+	});
+}
+
 /* ---------- List ---------- */
 function buildList() {
 	const nav = $('#list');
@@ -38,7 +49,7 @@ function parse(field, raw) {
 	if (!text) return { value: undefined };
 	if (field.type === 'time') {
 		const t = E.parseTime(text);
-		return t === null ? { error: 'Use minutes (90) or h:mm (1:30).' } : { value: t };
+		return t === null ? { error: 'Use h:mm (130 or 1:30), or minutes (45).' } : { value: t };
 	}
 	if (field.type === 'runway') {
 		const r = E.parseRunway(text);
@@ -118,6 +129,7 @@ function renderCalculator(calc, root) {
 				inputMode: field.type === 'time' || field.type === 'runway' ? 'text' : 'decimal',
 				oninput: () => { values[field.k] = input.value; save(); update(); } });
 			usePad(input, field.type === 'time' ? 'time' : field.signed ? 'signed' : 'number', field.max === 360);
+			if (field.type === 'time') tidyTime(input, (text) => { values[field.k] = text; });
 			const box = h('div', { className: 'box' }, input, h('span', { className: 'unit', textContent: field.unit }));
 			// Phone number pads have no minus key.
 			if (field.signed) box.prepend(h('button', { type: 'button', className: 'sign', textContent: '+/−', ariaLabel: `Change the sign of ${field.label}`,
@@ -182,6 +194,7 @@ function renderConvert(root) {
 	const hms = h('input', { type: 'text', id: 'c-hms' });
 	const dec = h('input', { type: 'text', id: 'c-dec', inputMode: 'decimal' });
 	usePad(hms, 'time');
+	tidyTime(hms, () => {});
 	usePad(dec, 'number');
 	hms.oninput = () => { const t = E.parseTime(hms.value); dec.value = t === null ? '' : trim(t); };
 	dec.oninput = () => { const t = E.formatTime(Number(dec.value.replace(',', '.'))); hms.value = dec.value.trim() && t ? t : ''; };
@@ -245,6 +258,65 @@ function renderBalance(root) {
 	update();
 }
 
+/* ---------- Adding and subtracting times ---------- */
+function renderTimes(root) {
+	values.times ||= [{ sign: 1, text: '' }, { sign: 1, text: '' }];
+	const out = h('div', { className: 'result' });
+	out.setAttribute('aria-live', 'polite');
+	const peek = h('div', { className: 'peek' });
+	peek.setAttribute('aria-hidden', 'true');
+	const legs = h('div');
+
+	function update() {
+		save();
+		const entries = [];
+		let bad = false;
+		values.times.forEach((leg, i) => {
+			const hours = leg.text.trim() ? E.parseLogTime(leg.text) : undefined;
+			if (hours === null) bad = true;
+			else if (hours !== undefined) entries.push({ sign: leg.sign, hours });
+			legs.children[i].querySelector('input').setAttribute('aria-invalid', hours === null ? 'true' : 'false');
+		});
+		const show = !bad && entries.length > 0;
+		const total = show ? E.addTimes(entries) : 0;
+		out.replaceChildren();
+		out.classList.toggle('empty', !show);
+		peek.replaceChildren(...(show ? [h('strong', { textContent: 'Flight Calculator' }),
+			h('span', {}, h('small', { textContent: 'Total' }), h('b', { textContent: E.formatDuration(total) }))] : []));
+		if (!show) return out.append(h('p', { textContent: bad ? 'Use 0835, 8:35 or 8.35. Minutes go from 00 to 59.' : 'Your total shows here as you type.' }));
+		const row = (label, value) => h('div', {}, h('dt', { textContent: label }), h('dd', {}, h('b', { textContent: value })));
+		const list = h('dl', {}, row('Total', E.formatDuration(total)));
+		// Aircraft totals are often written with a dot, so give long totals that way too.
+		if (Math.abs(total) >= 100) list.append(row('As hours.minutes', E.formatDuration(total).replace(/:(\d\d).*/, '.$1')));
+		list.append(row('Decimal hours', (Math.round(total * 10) / 10).toFixed(1)));
+		// Past midnight either way, also give the time on a 24 hour clock.
+		if ((total < 0 || total >= 24) && Math.abs(total) < 48) list.append(row('On a 24 hour clock', E.formatDuration(((total % 24) + 24) % 24)));
+		out.append(list);
+	}
+
+	values.times.forEach((leg, i) => {
+		const input = h('input', { type: 'text', id: `t-${i}`, value: leg.text, ariaLabel: `Time ${i + 1}`, enterKeyHint: 'next',
+			oninput: () => { leg.text = input.value; update(); } });
+		usePad(input, 'time');
+		tidyTime(input, (text) => { leg.text = text; }, E.parseLogTime);
+		const op = h('button', { type: 'button', className: 'op' });
+		const label = () => { op.textContent = leg.sign < 0 ? '−' : '+'; op.ariaLabel = `Time ${i + 1} is ${leg.sign < 0 ? 'subtracted' : 'added'}. Tap to change`; };
+		op.onclick = () => { leg.sign = -leg.sign; label(); update(); };
+		label();
+		legs.append(h('div', { className: 'leg' }, op, h('div', { className: 'box' }, input, h('span', { className: 'unit', textContent: 'h:mm' }))));
+	});
+
+	const form = h('div', { className: 'fields' }, legs,
+		h('button', { type: 'button', className: 'link', textContent: 'Add a time', onclick: () => { values.times.push({ sign: 1, text: '' }); save(); show(); } }),
+		h('button', { type: 'button', className: 'link', textContent: 'Clear all', onclick: () => { delete values.times; save(); show(); } }),
+		h('p', { className: 'hint', textContent: 'Type 0235, 2:35 or 2.35 for 2 hours 35 minutes: digits after a dot are minutes, not decimals. One or two digits on their own are minutes. Tap + to subtract instead.' }));
+	root.append(peek, h('div', { className: 'work' }, form, out));
+	update();
+	const seen = new IntersectionObserver(([entry]) => peek.classList.toggle('away', entry.isIntersecting), { threshold: 0.15 });
+	seen.observe(out);
+	stopTicking = () => seen.disconnect();
+}
+
 /* ---------- Timer and clock ---------- */
 // The stopwatch and countdown keep running while you use other screens.
 const watch = { since: null, kept: 0 };
@@ -257,6 +329,7 @@ function renderTimer(root) {
 	const cdButton = h('button', { type: 'button', className: 'primary' });
 	const minutes = h('input', { type: 'text', id: 'cd-min', value: values.countdown ?? '', inputMode: 'text', oninput: () => { values.countdown = minutes.value; save(); down.end = null; down.left = 0; tick(); } });
 	usePad(minutes, 'time');
+	tidyTime(minutes, (text) => { values.countdown = text; });
 	const elapsed = () => watch.kept + (watch.since ? Date.now() - watch.since : 0);
 	const remaining = () => down.end ? down.end - Date.now() : down.left || (E.parseTime(minutes.value) || 0) * 3600000;
 
@@ -289,7 +362,7 @@ function renderTimer(root) {
 		h('section', { className: 'card' }, h('h3', { textContent: 'Stopwatch' }), h('p', {}, swTime), swButton,
 			h('button', { type: 'button', className: 'link', textContent: 'Reset', onclick: () => { watch.since = null; watch.kept = 0; tick(); } })),
 		h('section', { className: 'card' }, h('h3', { textContent: 'Countdown' }),
-			h('label', { htmlFor: 'cd-min', textContent: 'Minutes, or h:mm' }), h('div', { className: 'box' }, minutes),
+			h('label', { htmlFor: 'cd-min', textContent: 'h:mm, or minutes' }), h('div', { className: 'box' }, minutes),
 			h('p', {}, cdTime), cdButton,
 			h('button', { type: 'button', className: 'link', textContent: 'Reset', onclick: () => { down.end = null; down.left = 0; tick(); } }),
 			h('p', { className: 'hint', textContent: 'No sound. Keep this screen in view to see when time is up.' }))));
@@ -299,7 +372,7 @@ function renderTimer(root) {
 }
 
 /* ---------- Routing ---------- */
-const custom = { convert: renderConvert, balance: renderBalance, timer: renderTimer };
+const custom = { convert: renderConvert, balance: renderBalance, times: renderTimes, timer: renderTimer };
 const wide = matchMedia('(min-width: 900px)');
 
 function show(moved) {

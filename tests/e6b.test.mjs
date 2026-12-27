@@ -120,3 +120,52 @@ test('unit conversions', () => {
 	near(E.convert('Pressure', 29.92, 'inHg', 'hPa'), 1013.2, 0.1);
 	assert.equal(E.cToF(100), 212);
 });
+
+test('adding and subtracting times', () => {
+	const sum = (...list) => E.formatDuration(E.addTimes(list.map(([sign, text]) => ({ sign, hours: E.parseTime(text) }))));
+	assert.equal(sum([1, '14:47'], [1, '2:35']), '17:22');
+	assert.equal(sum([1, '17:22'], [-1, '14:47']), '2:35');
+	assert.equal(sum([1, '0:10'], [-1, '1:00']), '−0:50');
+	assert.equal(sum([1, '0:00:30'], [1, '1:00']), '1:00:30');
+});
+
+test('static temperature rule', () => {
+	near(E.satRule(-31, 0.74), -55, 0.01);
+	near(E.staticTemp(-31, 0.74), -55, 0.2);
+});
+
+test('level off, roll out and radar height rules', () => {
+	near(E.levelOffLead(2500), 500, 0.01);
+	near(E.rollOutLead(25), 8.33, 0.01);
+	near(E.radarHeight(4, 30), 12000, 0.01);
+	near(E.radarHeight(-2, 40), -8000, 0.01);
+});
+
+test('drift rule and calculated drift', () => {
+	near(E.driftRule(32, 0.8), 4, 0.01);
+	near(E.driftAngle(32, 470), 3.9, 0.05);
+	assert.equal(E.driftAngle(200, 100), null);
+});
+
+test('outbound timing', () => {
+	near(E.outboundMinutes(270, 66).minutes, 1.5, 0.01);
+	near(E.outboundMinutes(270, 114).minutes, 1.5, 0.01);
+	assert.equal(E.outboundMinutes(270, 90), null);
+});
+
+test('times typed without a colon', () => {
+	near(E.parseTime('0802'), 8 + 2 / 60, 1e-9);
+	near(E.parseTime('235'), 2 + 35 / 60, 1e-9);
+	near(E.parseTime('10530'), 105.5, 1e-9);
+	near(E.parseTime('45'), 0.75, 1e-9);
+	near(E.parseTime('8:02'), 8 + 2 / 60, 1e-9);
+	assert.equal(E.parseTime('0875'), null);
+});
+
+test('aircraft total time plus a flight', () => {
+	const total = E.addTimes(['17456.43', '2:22'].map((t) => ({ sign: 1, hours: E.parseLogTime(t) })));
+	assert.equal(E.formatDuration(total), '17459:05');
+	near(E.parseLogTime('1745643'), E.parseLogTime('17456.43'), 1e-9);
+	assert.equal(E.parseLogTime('17456.75'), null);
+	assert.equal(E.parseLogTime('17456.4'), null);
+});
