@@ -153,6 +153,21 @@ export function outboundMinutes(finalCourse, outbound) {
 	return angle < 0.5 ? null : { angle, minutes: 36 / angle };
 }
 
+export const visibilityRule = (mdh) => 6 * mdh; // metres, from minimum descent height in feet
+export const tasRule = (ias, fl) => ias + fl / 2;
+export const descentRule = (fromFt, toFt) => Math.abs(fromFt - toFt) / 100 / 3; // NM
+export const finalRateRule = (gs) => gs * 5; // ft/min on a 3 degree path
+export const rateForAngle = (gs, deg) => (gs * FT_PER_NM * Math.tan(deg * RAD)) / 60;
+export const rateToReach = (change, nm, gs) => ((gs / 60) * change) / nm; // ft/min; gs / 60 is the sixty factor
+export const gradientRule = (deg) => (10 * deg) / 6; // per cent
+export const gradientPercent = (deg) => 100 * Math.tan(deg * RAD);
+export const crosswindRule = (wind, angle) => (wind * Math.min(100, angle + 20)) / 100;
+
+// Cold temperature correction: 4% of the height above the airfield for each 10 degrees below ISA.
+// Never negative: warm air is left uncorrected.
+export const coldCorrection = ({ height, elevation, oat }) =>
+	Math.max(0, height) * 0.004 * Math.max(0, isaTemp(elevation) - oat);
+
 // Track error from distance off track. toGo is optional.
 export function oneInSixty({ off, gone, toGo }) {
 	const opening = Math.atan(off / gone) * DEG;

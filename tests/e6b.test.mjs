@@ -169,3 +169,21 @@ test('aircraft total time plus a flight', () => {
 	assert.equal(E.parseLogTime('17456.75'), null);
 	assert.equal(E.parseLogTime('17456.4'), null);
 });
+
+test('the remaining jet rules of thumb', () => {
+	near(E.visibilityRule(430), 2580, 0.01);
+	near(E.tasRule(240, 300), 390, 0.01);
+	near(E.descentRule(28000, 2000), 86.7, 0.1);
+	near(E.finalRateRule(140), 700, 0.01);
+	near(E.rateForAngle(140, 3), 743, 1);
+	near(E.rateToReach(17000, 28, 240), 2429, 1);
+	near(E.gradientRule(3), 5, 0.01);
+	near(E.gradientPercent(3), 5.24, 0.01);
+	near(E.crosswindRule(24, 30), 12, 0.01);
+	near(E.crosswindRule(24, 90), 24, 0.01);
+});
+
+test('cold temperature correction', () => {
+	near(E.coldCorrection({ height: 300, elevation: 1200, oat: -9 }), 26, 0.5);
+	assert.equal(E.coldCorrection({ height: 300, elevation: 1200, oat: 20 }), 0);
+});

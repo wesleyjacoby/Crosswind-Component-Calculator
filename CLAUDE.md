@@ -22,4 +22,4 @@ Plain JavaScript, no build step. For training and planning, not operational use.
 Serve the folder (VS Code "Live Server", or `python -m http.server`). Opening index.html directly will not work.
 
 ## Later ideas
-More jet rules of thumb (cold correction must use 4% per 10°C below ISA, not 2.5%).
+More airline-pilot extras. Cold correction stays at 4% per 10°C below ISA, not 2.5%.

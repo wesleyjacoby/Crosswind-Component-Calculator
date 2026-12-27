@@ -395,6 +395,96 @@ export const calculators = [
 		},
 	},
 
+	{
+		id: 'visibility', group: 'Jet rules of thumb', title: 'Visibility at minimums', blurb: 'To see the runway threshold',
+		fields: [num('mdh', 'Minimum descent height', 'ft', { min: 0, max: 5000 })],
+		note: 'The rule is 6 × the height in feet, giving metres. It does not replace your approach minima.',
+		run: (v) => ({ rows: [{ label: 'Visibility needed, about', value: n0(E.visibilityRule(v.mdh)), unit: 'm' }] }),
+	},
+	{
+		id: 'cruise-level', group: 'Jet rules of thumb', title: 'Short sector cruise level', blurb: 'From trip distance',
+		fields: [num('trip', 'Trip distance', 'NM', { min: 10, max: 450 })],
+		note: 'The rule is flight level = distance in NM, to leave some level flight. Check terrain, airspace and the correct level for your direction.',
+		run: (v) => ({ rows: [{ label: 'Convenient cruise level', value: `FL${n0(Math.round(v.trip / 10) * 10)}` }] }),
+	},
+	{
+		id: 'tas-rule', group: 'Jet rules of thumb', title: 'TAS from flight level', blurb: 'From IAS and flight level',
+		fields: [speed('ias', 'Indicated airspeed', { min: 1, max: 400 }), num('fl', 'Flight level', 'FL', { min: 0, max: 450 })],
+		note: 'The rule is IAS + half the flight level. The calculated figure assumes ISA temperature.',
+		run(v) {
+			const pa = v.fl * 100;
+			return { rows: [
+				{ label: 'True airspeed, by the rule', value: n0(E.tasRule(v.ias, v.fl)), unit: 'kt' },
+				{ label: 'Calculated', value: n0(E.tasFromMach(E.machFromCas(v.ias, pa), E.isaTemp(pa))), unit: 'kt' },
+			] };
+		},
+	},
+	{
+		id: 'descent-rule', group: 'Jet rules of thumb', title: 'Descent distance', blurb: 'Levels to lose ÷ 3',
+		fields: [num('fromAlt', 'Present altitude', 'ft', { min: -2000 }), num('toAlt', 'Target altitude', 'ft', { min: -2000 })],
+		note: 'The rule is flight levels to lose ÷ 3. Add distance to slow down, and for a tailwind.',
+		run: (v) => ({ rows: [{ label: 'Start down, distance to go', value: n0(E.descentRule(v.fromAlt, v.toAlt)), unit: 'NM' }] }),
+	},
+	{
+		id: 'final-rate', group: 'Jet rules of thumb', title: 'Rate on final', blurb: 'For a 3° path',
+		fields: [speed('gs', 'Groundspeed', { min: 1, max: 300 })],
+		note: 'The rule is groundspeed × 5.',
+		run: (v) => ({ rows: [
+			{ label: 'Rate of descent, by the rule', value: n0(E.finalRateRule(v.gs)), unit: 'ft/min' },
+			{ label: 'Calculated', value: n0(E.rateForAngle(v.gs, 3)), unit: 'ft/min' },
+		] }),
+	},
+	{
+		id: 'sixty-factor', group: 'Jet rules of thumb', title: 'Rate to reach an altitude', blurb: 'With the sixty factor',
+		fields: [
+			num('change', 'Altitude to lose or gain', 'ft', { min: 0 }),
+			num('toGo', 'Distance to go', 'NM', { min: 0.1 }),
+			speed('gs', 'Groundspeed', { min: 1 }),
+		],
+		note: 'Sixty factor × altitude ÷ distance. The sixty factor is groundspeed ÷ 60: 4 at 240 kt.',
+		run: (v) => ({ rows: [
+			{ label: 'Rate needed', value: n0(E.rateToReach(v.change, v.toGo, v.gs)), unit: 'ft/min' },
+			{ label: 'Sixty factor', value: n1(v.gs / 60) },
+		] }),
+	},
+	{
+		id: 'degrees-percent', group: 'Jet rules of thumb', title: 'Degrees to per cent', blurb: 'Path angle as a gradient',
+		fields: [num('angle', 'Path angle', '°', { min: 0, max: 15 })],
+		note: 'The rule is 10 × degrees ÷ 6.',
+		run: (v) => ({ rows: [
+			{ label: 'Gradient, by the rule', value: n1(E.gradientRule(v.angle)), unit: '%' },
+			{ label: 'Calculated', value: n1(E.gradientPercent(v.angle)), unit: '%' },
+		] }),
+	},
+	{
+		id: 'crosswind-rule', group: 'Jet rules of thumb', title: 'Crosswind estimate', blurb: 'From the angle off the runway',
+		fields: [num('offRunway', 'Wind angle off the runway', '°', { min: 0, max: 90 }), windSpeed],
+		note: 'The rule is (angle + 20)% of the wind, at most 100%. It reads high at small angles and low from about 40° to 70°. Use Runway wind for limits.',
+		run: (v) => ({ rows: [
+			{ label: 'Crosswind, by the rule', value: n0(E.crosswindRule(v.windSpeed, v.offRunway)), unit: 'kt' },
+			{ label: 'Calculated', value: n0(E.runwayWind({ runway: 0, windDir: v.offRunway, windSpeed: v.windSpeed }).cross), unit: 'kt' },
+		] }),
+	},
+	{
+		id: 'cold', group: 'Jet rules of thumb', title: 'Cold temperature correction', blurb: 'Add to minimum altitudes',
+		fields: [
+			num('fieldElev', 'Airfield elevation', 'ft', { signed: true, min: -2000, max: 15000 }),
+			num('minAlt', 'Published altitude', 'ft', { signed: true, min: -2000, max: 30000 }),
+			temp('fieldTemp', 'Airfield temperature', { min: -60, max: 60 }),
+		],
+		note: '4% of the height above the airfield for each 10°C below ISA. Your operator’s cold temperature table comes first.',
+		run(v) {
+			const height = v.minAlt - v.fieldElev;
+			if (height < 0) return { error: 'The published altitude is below the airfield.' };
+			const add = Math.ceil(E.coldCorrection({ height, elevation: v.fieldElev, oat: v.fieldTemp }));
+			return { rows: [
+				{ label: 'Altitude to fly', value: n0(v.minAlt + add), unit: 'ft', tone: add ? 'warn' : '' },
+				{ label: 'Correction to add', value: n0(add), unit: 'ft' },
+				{ label: 'ISA at the airfield', value: n0(E.isaTemp(v.fieldElev)), unit: '°C' },
+			] };
+		},
+	},
+
 	{ id: 'convert', group: 'Tools', title: 'Conversions', blurb: 'Weight, fuel, distance and more', custom: 'convert' },
 	{ id: 'balance', group: 'Tools', title: 'Weight and balance', blurb: 'Weight, moment and centre of gravity', custom: 'balance' },
 	{ id: 'timer', group: 'Tools', title: 'Timer and clock', blurb: 'Stopwatch, countdown, UTC', custom: 'timer' },
