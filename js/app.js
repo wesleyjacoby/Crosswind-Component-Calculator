@@ -1,5 +1,6 @@
 import { calculators } from './calculators.js';
 import * as E from './e6b.js';
+import { usePad, close as closePad } from './pad.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 function h(tag, props = {}, ...children) {
@@ -114,6 +115,7 @@ function renderCalculator(calc, root) {
 			const input = h('input', { id, type: 'text', value: values[field.k] ?? '', enterKeyHint: 'next', spellcheck: false,
 				inputMode: field.type === 'time' || field.type === 'runway' ? 'text' : 'decimal',
 				oninput: () => { values[field.k] = input.value; save(); update(); } });
+			usePad(input, field.type === 'time' ? 'time' : field.signed ? 'signed' : 'number', field.max === 360);
 			const box = h('div', { className: 'box' }, input, h('span', { className: 'unit', textContent: field.unit }));
 			// Phone number pads have no minus key.
 			if (field.signed) box.prepend(h('button', { type: 'button', className: 'sign', textContent: '+/−', ariaLabel: `Change the sign of ${field.label}`,
@@ -147,6 +149,7 @@ function converter(title, names, toBase, fromBase) {
 	const card = h('section', { className: 'card' }, h('h3', { textContent: title }));
 	const inputs = names.map((name) => {
 		const input = h('input', { type: 'text', inputMode: 'decimal', id: `c-${title}-${name}` });
+		usePad(input, title === 'Temperature' ? 'signed' : 'number');
 		const box = h('div', { className: 'box' }, input, h('span', { className: 'unit', textContent: name }));
 		if (title === 'Temperature') box.prepend(h('button', { type: 'button', className: 'sign', textContent: '+/−', ariaLabel: `Change the sign of ${name}`,
 			onclick: () => { input.value = input.value.startsWith('-') ? input.value.slice(1) : `-${input.value}`; input.dispatchEvent(new Event('input')); } }));
@@ -176,6 +179,8 @@ function renderConvert(root) {
 	}
 	const hms = h('input', { type: 'text', id: 'c-hms' });
 	const dec = h('input', { type: 'text', id: 'c-dec', inputMode: 'decimal' });
+	usePad(hms, 'time');
+	usePad(dec, 'number');
 	hms.oninput = () => { const t = E.parseTime(hms.value); dec.value = t === null ? '' : trim(t); };
 	dec.oninput = () => { const t = E.formatTime(Number(dec.value.replace(',', '.'))); hms.value = dec.value.trim() && t ? t : ''; };
 	grid.append(h('section', { className: 'card' }, h('h3', { textContent: 'Time' }),
@@ -220,6 +225,7 @@ function renderBalance(root) {
 	const cell = (object, key, label, mode = 'decimal') => {
 		const input = h('input', { type: 'text', inputMode: mode, value: object[key], ariaLabel: label, placeholder: label,
 			oninput: () => { object[key] = input.value; update(); } });
+		if (mode === 'decimal') usePad(input, 'signed');
 		return input;
 	};
 	values.balance.forEach((row, i) => body.append(h('div', { className: 'load' },
@@ -248,6 +254,7 @@ function renderTimer(root) {
 	const swButton = h('button', { type: 'button', className: 'primary' });
 	const cdButton = h('button', { type: 'button', className: 'primary' });
 	const minutes = h('input', { type: 'text', id: 'cd-min', value: values.countdown ?? '', inputMode: 'text', oninput: () => { values.countdown = minutes.value; save(); down.end = null; down.left = 0; tick(); } });
+	usePad(minutes, 'time');
 	const elapsed = () => watch.kept + (watch.since ? Date.now() - watch.since : 0);
 	const remaining = () => down.end ? down.end - Date.now() : down.left || (E.parseTime(minutes.value) || 0) * 3600000;
 
@@ -294,6 +301,7 @@ const custom = { convert: renderConvert, balance: renderBalance, timer: renderTi
 const wide = matchMedia('(min-width: 900px)');
 
 function show(moved) {
+	closePad();
 	stopTicking();
 	stopTicking = () => {};
 	const id = location.hash.replace('#/', '');

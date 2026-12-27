@@ -73,6 +73,18 @@ dl > div:first-child dd b { font-size:52px; letter-spacing:-.035em; }
 .peek small { display:block; font-size:12px; opacity:.8; }
 .peek b { display:block; font-size:24px; font-weight:800; line-height:1.2; }
 
+.pad { position:fixed; z-index:2; left:0; right:0; bottom:0; display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; padding:8px 8px max(8px, env(safe-area-inset-bottom)); background:var(--bg); border-top:1px solid var(--line); }
+.pad button { min-height:58px; border-radius:16px; background:var(--soft); font-size:26px; font-weight:700; touch-action:manipulation; user-select:none; -webkit-tap-highlight-color:transparent; }
+.pad button:active { background:var(--ink); color:var(--bg); }
+.pad [data-key=Delete], .pad [data-key=extra], .pad [data-key=Done] { font-size:17px; }
+.pad [data-key=Next] { grid-column:span 2; font-size:19px; background:var(--ink); color:var(--bg); }
+.pad [data-key=Next]:active { opacity:.7; }
+.padded { padding-bottom:290px; }
+.padded .peek.away:not(:empty) { display:flex; }
+@media (pointer:coarse) { .sign { display:none; } .link { display:inline-flex; align-items:center; min-height:48px; } }
+
+.box input.fresh, .load input.fresh { color:var(--dim); }
+
 .drawing { display:block; width:100%; max-width:340px; margin:16px auto 0; }
 .drawing text { fill:var(--dim); font:600 14px AH, system-ui, sans-serif; text-anchor:middle; }
 .drawing .rwy { fill:var(--bg); font-size:26px; font-weight:800; }
@@ -113,8 +125,15 @@ dl > div:first-child dd b { font-size:52px; letter-spacing:-.035em; }
 	.open aside, body:not(.open) main { display:block; }
 	aside { position:sticky; top:0; height:100dvh; overflow-y:auto; padding:16px 4px 32px; }
 	main { padding:32px 0 48px; }
-	.back, .peek { display:none; }
+	.back, .peek, .padded .peek.away:not(:empty) { display:none; }
+	.pad { right:auto; width:340px; border-right:1px solid var(--line); border-top-right-radius:20px; }
 	.work { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:40px; align-items:start; }
 	.work .result { margin-top:0; position:sticky; top:24px; }
 	.cards { grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); }
+}
+@media (max-height:520px) and (orientation:landscape) {
+	.pad { right:0; left:auto; top:0; width:300px; grid-auto-rows:1fr; padding-right:max(8px, env(safe-area-inset-right)); border-top:0; border-left:1px solid var(--line); border-radius:0; }
+	.pad button { min-height:48px; }
+	.padded { padding:0 300px 0 0; }
+	.padded .peek { right:300px; }
 }

@@ -1,6 +1,6 @@
 // Network first, so updates arrive; the saved copy is used offline.
 const CACHE = 'e6b-v1';
-const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/calculators.js', 'js/draw.js', 'js/e6b.js',
+const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/calculators.js', 'js/draw.js', 'js/e6b.js', 'js/pad.js',
 	'fonts/atkinson-hyperlegible-next-latin.woff2', 'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
