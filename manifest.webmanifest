@@ -1,6 +1,9 @@
 {
+	"id": "./",
 	"name": "E6B flight computer",
 	"short_name": "E6B",
+	"description": "A flight computer for student and private pilots: wind, altitude, airspeed, time, fuel and more. Works offline.",
+	"lang": "en",
 	"start_url": "./",
 	"scope": "./",
 	"display": "standalone",
@@ -8,6 +11,7 @@
 	"theme_color": "#0b0b0c",
 	"icons": [
 		{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-		{ "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+		{ "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+		{ "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
 	]
 }

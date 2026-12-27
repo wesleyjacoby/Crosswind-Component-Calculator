@@ -23,6 +23,8 @@ h1:focus { outline:none; }
 h2 { font-size:14px; font-weight:600; color:var(--dim); margin:28px 0 4px; }
 h3 { font-size:17px; font-weight:800; margin-bottom:8px; }
 footer { margin-top:32px; font-size:13px; color:var(--dim); }
+footer p { margin-top:8px; }
+footer .primary { font-size:15px; margin:12px 0 0; }
 
 .group { list-style:none; border-top:1px solid var(--line); }
 .group li { border-bottom:1px solid var(--line); }

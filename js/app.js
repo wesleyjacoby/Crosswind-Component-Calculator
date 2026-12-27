@@ -327,6 +327,34 @@ window.addEventListener('hashchange', () => show(true));
 wide.addEventListener('change', () => show());
 show();
 
+/* ---------- Installing and updating ---------- */
+$('#version').textContent = `Version ${window.VERSION}`;
+// Safari on iPhone and iPad never offers to install, so say how.
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+$('#install').hidden = !apple || navigator.standalone === true;
+
+async function watchForUpdates() {
+	const sw = navigator.serviceWorker;
+	const reg = await sw.register('sw.js', { updateViaCache: 'none' });
+	const button = $('#update');
+	let asked = false;
+	// A new version that has downloaded waits here. With no controller this is the first visit, not an update.
+	const offer = () => { button.hidden = !(reg.waiting && sw.controller); };
+	const follow = () => reg.installing?.addEventListener('statechange', offer);
+	offer();
+	follow();
+	reg.addEventListener('updatefound', follow);
+	button.onclick = () => {
+		if ((watch.since || down.end) && !confirm('Updating resets the stopwatch and countdown. Update now?')) return;
+		asked = true;
+		if (reg.waiting) reg.waiting.postMessage('update');
+		else location.reload();
+	};
+	sw.addEventListener('controllerchange', () => { if (asked) location.reload(); });
+	// An installed app can stay open for days, so look again whenever it comes back into view.
+	document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => { /* offline */ }); });
+}
+
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.E6B_PREVIEW) {
-	navigator.serviceWorker.register('sw.js').catch(() => { /* works online without it */ });
+	watchForUpdates().catch(() => { /* works online without it */ });
 }

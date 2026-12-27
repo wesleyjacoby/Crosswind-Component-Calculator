@@ -9,8 +9,10 @@ Plain JavaScript, no build step. For training and planning, not operational use.
 - `js/app.js`: builds the pages. `js/pad.js`: the touch number pad. `js/draw.js`: SVG drawings.
 - `styles.css`: black, white and grey. Blue means wind, red means take care. Light and dark follow the device.
 - `sw.js`: offline copy. Add new files to its list.
+- `js/version.js`: the version shown in the footer.
 
 ## Rules
+- For each release, raise the version in `js/version.js` and `package.json`, or installed copies never update.
 - Run `npm test` after changing maths, and add a test for each new calculation.
 - Inputs must be quick to use one-handed: large targets, numbers only, results update as you type.
 - Check phone (390 px wide), tablet and desktop widths.
